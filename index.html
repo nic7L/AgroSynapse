@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgroSynapse | Intelligent Irrigation</title>
+<style>
+:root{--cream:#F6F3EC;--green:#8FBF9F;--blue:#6F8F9B;--plum:#76516B;--deep:#174C3A;--ink:#20352d}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.6 system-ui,Arial}
+header{padding:64px max(7vw,24px);background:linear-gradient(120deg,var(--deep),#28634b);color:#fff}
+header h1{font-size:clamp(2.2rem,6vw,4.2rem);line-height:1.05;margin:0;max-width:850px}
+header p{max-width:700px;color:#dcebe1;font-size:1.1rem}
+main{max-width:1000px;margin:32px auto;padding:0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.card{background:#fff;border:1px solid #e5e2d8;border-radius:18px;padding:22px;box-shadow:0 8px 24px #163d2410}
+h2{color:var(--deep);margin-top:0}.step{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#e4f0e7;color:var(--deep);font-weight:800}
+a.btn{display:inline-block;background:var(--deep);color:#fff;padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:700}
+code{background:#f0f2ed;padding:3px 7px;border-radius:6px;overflow-wrap:anywhere}.notice{border-left:5px solid var(--plum);background:#fff;padding:16px 18px;border-radius:10px}
+footer{text-align:center;padding:30px;color:#69776e}
+</style></head><body>
+<header><h1>AgroSynapse</h1><p>Multi-Sensor Based Intelligent Irrigation System — monitoring soil moisture, temperature and humidity to support automated plant watering.</p><a class="btn" href="https://github.com/nic7L/AgroSynapse/tree/main/firmware">Get ESP32 firmware</a></header>
+<main>
+<section class="grid">
+<article class="card"><h2>Soil moisture</h2><p>Capacitive/resistive soil sensor connected to ESP32 GPIO34. The controller converts the analog reading into an estimated moisture percentage.</p></article>
+<article class="card"><h2>Climate sensing</h2><p>DHT11 on GPIO27 measures ambient temperature and relative humidity. These readings are displayed for monitoring.</p></article>
+<article class="card"><h2>Water control</h2><p>Relay input on GPIO26 switches the separately powered DC water pump. Automatic mode uses the soil-moisture threshold.</p></article>
+</section>
+<section class="card" style="margin-top:16px"><h2>Start the live laptop dashboard</h2>
+<p>The live controls run on the ESP32 itself. This GitHub Pages site is the project information page; the live control panel is served by the board on its local Wi-Fi network.</p>
+<p><span class="step">1</span> Flash <code>firmware/AgroSynapse_ESP32.ino</code> to the ESP32 once using Arduino IDE (or another ESP32 flashing tool). Install the Adafruit DHT, Adafruit GFX and Adafruit SSD1306 libraries.</p>
+<p><span class="step">2</span> Power the ESP32 and connect your laptop to Wi-Fi <code>AgroSynapse</code>, password <code>Agro12345</code>.</p>
+<p><span class="step">3</span> Open <code>http://192.168.4.1</code> in your laptop browser. You can then monitor readings, change the threshold, select automatic/manual mode and switch the pump.</p>
+<div class="notice"><b>Safety:</b> The firmware starts with the pump OFF, limits a pump run to 15 seconds, and adds a 30-second cooldown. Test with the pump disconnected first. Confirm relay active level, sensor calibration and pump supply voltage before enabling automatic mode.</div>
+</section>
+<section class="card" style="margin-top:16px"><h2>Hardware pin map</h2><p>Soil sensor AO → GPIO34 · DHT11 DATA → GPIO27 · Relay IN → GPIO26 · OLED SDA → GPIO21 · OLED SCL → GPIO22.</p><p>Sensor/OLED supply and ground must match module ratings. Pump uses its own correctly rated supply through relay COM/NO; do not power it from the ESP32.</p></section>
+</main><footer>AgroSynapse · ECE120 project · ESP32 local dashboard</footer></body></html>
