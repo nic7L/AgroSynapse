@@ -1,24 +1,18 @@
 /*
   AgroSynapse Multi-Sensor Based Intelligent Irrigation System
-  ESP32 + soil moisture (GPIO34) + DHT11 (GPIO27) + relay (GPIO26) + I2C OLED (21/22)
-
-  First setup: install required libraries and flash this sketch once.
-  After that, use the ESP32-hosted dashboard from a laptop/phone over Wi-Fi.
+  ESP32 + soil moisture (GPIO34) + DHT11 (GPIO27) + relay (GPIO26)
+  Live readings are sent as JSON over USB Serial for the GitHub Pages OLED-style monitor.
+  No physical OLED module is required.
 */
 
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DHT.h>
-#include <Wire.h>
-#include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
 
 #define SOIL_PIN 34
 #define DHT_PIN 27
 #define DHT_TYPE DHT11
 #define RELAY_PIN 26
-#define OLED_SDA 21
-#define OLED_SCL 22
 
 // CHANGE THESE after measuring your own sensor in dry and wet soil.
 const int SOIL_DRY_RAW = 3000;
@@ -34,16 +28,9 @@ const char* WIFI_PASSWORD = "";
 const char* AP_SSID = "AgroSynapse";
 const char* AP_PASSWORD = "Agro12345";
 
-const int OLED_WIDTH = 128;
-const int OLED_HEIGHT = 64;
-const int OLED_RESET = -1;
-const uint8_t OLED_ADDRESS = 0x3C;
-
 DHT dht(DHT_PIN, DHT_TYPE);
-Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET);
 WebServer server(80);
 
-bool oledReady = false;
 bool autoMode = true;
 bool pumpOn = false;
 int moistureThreshold = 30;
@@ -52,6 +39,8 @@ float humidityRH = NAN;
 int soilRaw = 0;
 int soilPercent = 0;
 unsigned long lastDhtRead = 0;
+unsigned long lastSerialPublish = 0;
+String serialCommand;
 unsigned long pumpStartedAt = 0;
 unsigned long lastPumpStoppedAt = 0;
 const unsigned long MAX_PUMP_RUN_MS = 15000; // safety cut-off
@@ -93,19 +82,37 @@ void readSensors() {
   }
 }
 
-void updateOLED() {
-  if (!oledReady) return;
-  display.clearDisplay();
-  display.setTextColor(SSD1306_WHITE);
-  display.setTextSize(1);
-  display.setCursor(0, 0);
-  display.println("AgroSynapse");
-  display.print("Soil: "); display.print(soilPercent); display.println("%");
-  display.print("Temp: "); if (isnan(temperatureC)) display.print("--"); else display.print(temperatureC, 1); display.println(" C");
-  display.print("Humidity: "); if (isnan(humidityRH)) display.print("--"); else display.print(humidityRH, 0); display.println("%");
-  display.print("Mode: "); display.println(autoMode ? "AUTO" : "MANUAL");
-  display.print("Pump: "); display.println(pumpOn ? "ON" : "OFF");
-  display.display();
+void publishSerialStatus() {
+  String t = isnan(temperatureC) ? "null" : String(temperatureC, 1);
+  String h = isnan(humidityRH) ? "null" : String(humidityRH, 1);
+  Serial.print("{\"type\":\"status\",");
+  Serial.print("\"soilRaw\":"); Serial.print(soilRaw); Serial.print(",");
+  Serial.print("\"soilPercent\":"); Serial.print(soilPercent); Serial.print(",");
+  Serial.print("\"temperature\":"); Serial.print(t); Serial.print(",");
+  Serial.print("\"humidity\":"); Serial.print(h); Serial.print(",");
+  Serial.print("\"pumpOn\":"); Serial.print(pumpOn ? "true" : "false"); Serial.print(",");
+  Serial.print("\"mode\":\""); Serial.print(autoMode ? "AUTO" : "MANUAL"); Serial.print("\",");
+  Serial.print("\"threshold\":"); Serial.print(moistureThreshold);
+  Serial.println("}");
+}
+
+void handleSerialCommands() {
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      serialCommand.trim();
+      if (serialCommand == "MODE:AUTO") autoMode = true;
+      else if (serialCommand == "MODE:MANUAL") { autoMode = false; setPump(false); }
+      else if (serialCommand == "PUMP:ON") { autoMode = false; setPump(true); }
+      else if (serialCommand == "PUMP:OFF") setPump(false);
+      else if (serialCommand.startsWith("THRESHOLD:")) {
+        moistureThreshold = constrain(serialCommand.substring(10).toInt(), 5, 80);
+      }
+      serialCommand = "";
+    } else if (serialCommand.length() < 48) {
+      serialCommand += c;
+    }
+  }
 }
 
 const char DASHBOARD[] PROGMEM = R"rawliteral(
@@ -155,7 +162,7 @@ refresh();setInterval(refresh,2000);
 )rawliteral";
 
 void handleRoot() { server.send_P(200, "text/html", DASHBOARD); }
-void handleStatus() { readSensors(); updateOLED(); server.send(200, "application/json", jsonStatus()); }
+void handleStatus() { readSensors(); server.send(200, "application/json", jsonStatus()); }
 void handleMode() {
   if (server.hasArg("value")) autoMode = (server.arg("value") == "AUTO");
   if (!autoMode) setPump(false);
@@ -181,9 +188,6 @@ void setup() {
   pumpOn = false;
   analogReadResolution(12);
   dht.begin();
-  Wire.begin(OLED_SDA, OLED_SCL);
-  oledReady = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS);
-  if (oledReady) { display.clearDisplay(); display.display(); }
 
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
@@ -196,13 +200,11 @@ void setup() {
   server.on("/api/config", HTTP_GET, handleConfig);
   server.begin();
 
-  Serial.println("AgroSynapse dashboard ready");
-  Serial.print("Connect to Wi-Fi: "); Serial.println(AP_SSID);
-  Serial.println("Open http://192.168.4.1");
 }
 
 void loop() {
   server.handleClient();
+  handleSerialCommands();
   readSensors();
 
   if (pumpOn && millis() - pumpStartedAt >= MAX_PUMP_RUN_MS) setPump(false);
@@ -212,6 +214,9 @@ void loop() {
     setPump(true);
   }
 
-  updateOLED();
+  if (millis() - lastSerialPublish >= 1000) {
+    publishSerialStatus();
+    lastSerialPublish = millis();
+  }
   delay(10);
 }
