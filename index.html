@@ -32,7 +32,7 @@ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.targ
 const m=document.getElementById('moisture'),t=document.getElementById('threshold');function update(){const v=+m.value,th=+t.value;document.getElementById('moistureValue').textContent=v+'%';document.getElementById('thresholdValue').textContent=th+'%';document.getElementById('thresholdLabel').textContent=th+'%';document.getElementById('meterFill').style.width=v+'%';const dry=v<th;document.getElementById('demoIcon').textContent=dry?'💧':'🌿';document.getElementById('demoTitle').textContent=dry?'Watering needed':'Moisture sufficient';document.getElementById('demoText').textContent=dry?'Simulated moisture is below the threshold.':'Simulated moisture is at or above the threshold.'}m.addEventListener('input',update);t.addEventListener('input',update);update();
 document.querySelectorAll('.faq-q').forEach(b=>b.addEventListener('click',()=>b.parentElement.classList.toggle('open')));
 let serialPort=null,serialReader=null,serialWriter=null,serialBuffer='';
-const serialMsg=t=>document.getElementById('serialMessage').textContent=t;
+const serialMsg=t=>document.getElementById('serialMessage').textContent=t;\nlet serialLineCount=0;
 function showLive(d){
  if(d.type!=='status')return;
  document.getElementById('serialDot').textContent='● LIVE';
@@ -43,7 +43,7 @@ function showLive(d){
  document.getElementById('liveMode').textContent=d.mode??'--';
  document.getElementById('liveThreshold').textContent=(d.threshold??'--')+'%';
  document.getElementById('serialThreshold').value=d.threshold??30;
- document.getElementById('liveUpdated').textContent='Updated '+new Date().toLocaleTimeString();
+ document.getElementById('liveUpdated').textContent='Updated '+new Date().toLocaleTimeString();\n serialLineCount++; serialMsg('Receiving live ESP32 readings ('+serialLineCount+' updates).');
 }
 async function sendSerialCommand(command){
  if(!serialWriter){serialMsg('Connect the ESP32 first.');return;}
@@ -57,7 +57,7 @@ async function connectSerial(){
   await serialPort.open({baudRate:115200});
   serialWriter=serialPort.writable.getWriter();
   document.getElementById('serialDot').textContent='● CONNECTED';
-  serialMsg('USB connected. Waiting for sensor JSON…');
+  serialLineCount=0;serialMsg('USB port opened. Waiting for firmware data. If no updates appear, upload the latest .ino from GitHub to the ESP32.');
   const decoder=new TextDecoder();
   while(serialPort&&serialPort.readable){
    const reader=serialPort.readable.getReader();serialReader=reader;
@@ -66,7 +66,7 @@ async function connectSerial(){
      const {value,done}=await reader.read();if(done)break;
      serialBuffer+=decoder.decode(value,{stream:true});
      const lines=serialBuffer.split(/\r?\n/);serialBuffer=lines.pop();
-     for(const line of lines){try{showLive(JSON.parse(line.trim()));}catch(e){}}
+     for(const line of lines){const clean=line.trim();if(!clean)continue;try{const packet=JSON.parse(clean);showLive(packet);}catch(e){serialMsg('USB data received but not valid JSON. First bytes: '+clean.slice(0,100));}}
     }
    }finally{reader.releaseLock();serialReader=null;}
   }
