@@ -47,7 +47,7 @@ function showLive(d){
 }
 async function sendSerialCommand(command){
  if(!serialWriter){serialMsg('Connect the ESP32 first.');return;}
- try{await serialWriter.write(new TextEncoder().encode(command+'\\n'));serialMsg('Sent: '+command);}
+ try{await serialWriter.write(new TextEncoder().encode(command+'\n'));serialMsg('Sent: '+command);}
  catch(e){serialMsg('Command failed: '+e.message);}
 }
 async function connectSerial(){
@@ -65,7 +65,7 @@ async function connectSerial(){
     while(true){
      const {value,done}=await reader.read();if(done)break;
      serialBuffer+=decoder.decode(value,{stream:true});
-     const lines=serialBuffer.split(/\\r?\\n/);serialBuffer=lines.pop();
+     const lines=serialBuffer.split(/\r?\n/);serialBuffer=lines.pop();
      for(const line of lines){try{showLive(JSON.parse(line.trim()));}catch(e){}}
     }
    }finally{reader.releaseLock();serialReader=null;}
